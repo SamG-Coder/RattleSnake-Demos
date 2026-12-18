@@ -1,0 +1,43 @@
+// Run from the demo directory so that the .rt files remain editable.
+fn main() -> i32 {
+    let mut device = new_device();
+    let needs = Requirements { shaders: true,compute: true };
+    let mut app = application_with(b"Aurora\0".as_ptr(),&mut device,960,540,needs);
+    if app.screen.w == 0 { return 23; }
+    let s = app.screen;
+    let mut vs = shader_file(b"shaders/position.rt\0".as_ptr());
+    let mut fs = shader_file(b"shaders/aurora.rt\0".as_ptr());
+    let mut kernel = shader_file(b"shaders/phase.rt\0".as_ptr());
+    if vs.count == 0 && fs.count == 0 && kernel.count == 0 {
+        vs = shader_file(b"../shaders/position.rt\0".as_ptr());
+        fs = shader_file(b"../shaders/aurora.rt\0".as_ptr());
+        kernel = shader_file(b"../shaders/phase.rt\0".as_ptr());
+    }
+    let mut status: i32 = 0;
+    let phases = allocate_bytes(1024*4) as *mut f32;
+    if !set_shaders(s,vs,fs) { status = 70; }
+    unsafe {
+        if !dispatch_f32(s,kernel,phases,1024) { status = 71; }
+    }
+    release_gpu(&mut kernel);
+    release_gpu(&mut fs);
+    release_gpu(&mut vs);
+    let cam = look_at(s,v(0.0,0.0,0.0),v(0.0,0.0,1.0),540.0);
+    let mut step: usize = 0;
+    while status == 0 && next_frame(&mut app) {
+        step = (step+(app.steps as usize))%1024;
+        begin_frame(s,cam,0);
+        unsafe {
+            let phase = (*phases.add(step)*255.0) as u32;
+            rect(s,0,0,s.w,s.h,phase<<16);
+        }
+        if !display_frame(app) { status = 72; break; }
+        if app.automated && app.frame == 18 {
+            if !snapshot(s,b"out/Aurora.bmp\0".as_ptr()) && !snapshot(s,b"Aurora.bmp\0".as_ptr()) { status = 73; }
+            break;
+        }
+    }
+    if (phases as usize) != 0 { free_bytes(phases as *mut u8); }
+    close_application(&mut app);
+    return status;
+}

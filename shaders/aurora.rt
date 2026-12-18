@@ -1,0 +1,48 @@
+// The host passes a cyclic phase through the red vertex channel.
+fn fragment(phase:f32, green:f32, blue:f32, alpha:f32, x:f32, y:f32) -> Vec4 {
+    let u = x / 960.0;
+    let v = y / 540.0;
+    let t = phase * 6.283185;
+    let lake = min(1.0,max(0.0,(v-0.69)*540.0));
+    let jitter = sin(y*17.1 + sin(u*39.0+t)*2.0) + 0.5*sin(y*4.3-u*35.0+t);
+    let h = 0.69 - abs(v-0.69) + jitter*lake*(v-0.68)*0.028;
+
+    // Distant stars and a thin atmospheric rim around the moon.
+    let hash = fract(sin(floor(x)*78.233+floor(h*540.0)*12.9898)*4375.53);
+    let stars = max(0.0,(hash-0.996)*230.0)*max(0.0,1.0-h*1.6);
+    let dx = (u-0.734)*1.778;
+    let dy = h-0.285;
+    let d = sqrt(dx*dx+dy*dy);
+    let moon = min(1.0,max(0.0,(0.068-d)*530.0));
+    let halo = 0.18/(1.0+160.0*d*d);
+    let mist = h*h*1.15;
+
+    // A folded curtain with fine vertical rays.
+    let bend = 0.058*sin(u*10.0+t)+0.043*cos(u*19.0-t)+0.008*sin(48.0*u+t);
+    let edge = 0.272+bend+0.13*u;
+    let delta = h-edge;
+    let threads = 0.68+0.14*sin(234.0*u+bend*36.0)+0.10*cos(u*408.0+t)+0.08*sin(x*1.9);
+    let glow = threads/(1.0+delta*delta*95.0)*min(1.0,max(0.0,1.0-delta*21.0));
+    let arc = 0.24/(1.0+delta*delta*3200.0);
+    let violet = max(0.0,min(1.0,-delta*6.5));
+    let light = halo+moon+stars;
+    let red = 0.025+0.74*mist+light+glow*(0.05+violet*0.56);
+    let jade = 0.052+0.51*mist+light+glow*(0.91-violet*0.86)+arc;
+    let azure = 0.147+0.64*mist+light+glow*0.74+arc;
+
+    // Three silhouettes use the same reflected sky coordinates.
+    let grit = abs(sin(98.0*u))*0.008+abs(sin(268.0*u))*0.004+0.002*cos(x);
+    let ridge = 0.54+0.041*sin(12.0*u)+0.045*abs(sin(29.0*u))+grit;
+    let far = min(1.0,max(0.0,(h-ridge)*480.0));
+    let middle = 0.54+0.12*abs(sin(8.0*u-0.5))+0.026*sin(u*23.0)+grit;
+    let mid = min(1.0,max(0.0,(h-middle)*480.0));
+    let near = min(1.0,max(0.0,(h-0.71+abs(u-0.54)*0.36+0.02*cos(u*30.0)-grit)*480.0));
+    let snow = far*max(0.0,1.0-(h-ridge)*62.0)*max(0.0,sin(30.0*u+0.5))*0.42;
+    let back = (1.0-far)*(1.0-mid)*(1.0-near);
+    let rock = (far*0.25+snow)*(1.0-mid)*(1.0-near)+mid*0.105*(1.0-near)+near*0.038;
+    let water = 1.0-lake*(0.5+0.08*jitter);
+    let path = lake*max(0.0,jitter-0.58)*0.55/(1.0+70.0*dx*dx);
+    return vec4((red*back+rock*0.46)*water+path,
+                (jade*back+rock*0.57)*water+path,
+                (azure*back+rock+0.046)*water+path+lake*0.054,1.0);
+}
