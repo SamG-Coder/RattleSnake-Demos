@@ -1,0 +1,149 @@
+#[derive(Clone, Copy)]
+struct Tower { top: V3,half: V3,level: i32,offset: f64,dir: f64,failed: bool,scroll: f64 }
+
+fn base_tower() -> Tower {
+    return Tower { top: v(0.0,0.0,0.0),half: v(2.0,0.24,2.0),level: 0,
+        offset: -4.2,dir: 1.0,failed: false,scroll: 0.0 };
+}
+
+fn slab_color(i: i32) -> u32 {
+    unsafe {
+        let t = 0.5+0.5*cos((i as f64)*0.29);
+        if t < 0.5 { return tint(0xff7662,0xeb52ac,t*2.0); }
+        return tint(0xeb52ac,0x57f7e2,t*2.0-1.0);
+    }
+}
+
+fn add_floor(w: World,b: Tower) -> bool {
+    let body = spawn(w,none_entity(),pose(b.top,0.0,0.0),b.half,slab_color(b.level),0.14);
+    let lip = spawn(w,body,pose(v(0.0,0.203,0.0),0.0,0.0),
+        v(b.half.x+0.018,0.022,b.half.z+0.018),0xffefe2,0.72);
+    return alive(w,body) && alive(w,lip);
+}
+
+fn moving_center(b: Tower) -> V3 {
+    if b.level%2 == 0 { return plus(b.top,v(b.offset,0.48,0.0)); }
+    return plus(b.top,v(0.0,0.48,b.offset));
+}
+
+fn stack_floor(tower: *mut Tower,w: World,fx: *mut Particles) {
+    unsafe {
+        let mut b = *tower;
+        let mut miss = b.offset;
+        if miss < 0.0 { miss = -miss; }
+        let mut size = b.half.x;
+        if b.level%2 == 1 { size = b.half.z; }
+        if miss >= 2.0*size-0.08 { (*tower).failed = true; return; }
+        let mut color: u32 = 0xff8c5a;
+        if miss < 0.095 { b.offset = 0.0; miss = 0.0; color = 0x63ffed; }
+        b.offset *= 0.5;
+        b.top = moving_center(b);
+        if b.level%2 == 0 { b.half.x -= miss*0.5; }
+        else { b.half.z -= miss*0.5; }
+        b.level += 1;
+        if !add_floor(w,b) { b.failed = true; }
+        burst(fx,plus(b.top,v(0.0,0.26,0.0)),v(0.0,1.8,0.0),color,90);
+        b.offset = -4.2;
+        b.dir = 1.0;
+        *tower = b;
+    }
+}
+
+fn render_tower(a: App,b: Tower,w: World,fx: Particles) {
+    let s = a.screen;
+    let target = v(0.0,b.scroll-0.85,0.0);
+    let cam = look_at(s,plus(target,v(8.0,7.2,-11.0)),target,805.0);
+    let mover = moving_center(b);
+    let l = lighting(plus(mover,v(0.0,1.2,-0.5)),0xffdb96,4.8,0x785189,44.0);
+    let samples = sample_count(s,a.quality);
+    let mut j: i32 = 0;
+    while j < samples {
+        begin_sample(s,j,samples);
+        begin_frame(s,cam,0x171437);
+        glow(s,744,286,615,0xc14489,0.77);
+        glow(s,180,560,470,0x215ca7,0.75);
+        let mut i: i32 = 0;
+        while i < 100 {
+            let x = (i*461+17)%960;
+            let y = (i*i*17+i*63+29)%472;
+            rect(s,x,y,1+i%2,1+i%2,0xc4acd7);
+            i += 1;
+        }
+        glow(s,758,164,132,0xff9781,0.72);
+        i = -52;
+        while i <= 52 {
+            unsafe {
+                let dx = sqrt((2704-i*i) as f64) as i32;
+                rect(s,758-dx,164+i,2*dx,1,tint(0xfff7de,0xff957b,((i+52) as f64)/104.0));
+            }
+            i += 1;
+        }
+        i = -12;
+        while i <= 12 {
+            let p = (i as f64)*2.4;
+            let h = ((i*i*41+79)%11) as f64;
+            let pos = plus(scale(cam.right,p),v(-8.0,h-14.0,12.0));
+            box3(s,cam,l,pose(pos,0.0,0.0),v(1.05,6.0,1.0),0x31264d,0.14);
+            i += 1;
+        }
+        box3(s,cam,l,pose(v(0.0,-5.24,0.0),0.0,0.0),v(2.0,5.0,2.0),0x433477,0.0);
+        render_world(s,cam,l,w);
+        if b.level < 24 && !b.failed {
+            box3(s,cam,l,pose(mover,0.0,0.0),b.half,slab_color(b.level+1),0.42);
+        }
+        draw_particles(s,cam,fx);
+        end_sample(s);
+        j += 1;
+    }
+    caption(s,b"SPIRE\0".as_ptr(),38,36,4,0xffffff);
+    caption(s,b"LEVEL\0".as_ptr(),40,112,2,0x75fff3);
+    digits(s,b.level,2,38,141,7,0xffffff);
+    meter(s,bounds(40,210,112,5),(b.level as f64)/24.0,0x523b74,0x75fff3);
+    panel(s,bounds(36,462,234,44),0x201936,0x73fff0);
+    label(s,bounds(54,462,210,44),b"SPACE  DROP SLAB\0".as_ptr(),2,0xfff8e2);
+    if b.failed || b.level == 24 {
+        panel(s,bounds(296,220,368,80),0x191634,0xff996a);
+        if b.failed { caption(s,b"MISSED\0".as_ptr(),423,233,3,0xffffff); }
+        else { caption(s,b"COMPLETE\0".as_ptr(),410,233,3,0xffffff); }
+        caption(s,b"R  RESTART\0".as_ptr(),419,269,2,0x70faff);
+    }
+}
+
+fn main() -> i32 {
+    let mut d = new_device();
+    let mut a = application(b"Spire\0".as_ptr(),&mut d,960,540);
+    if a.screen.w == 0 { return 23; }
+    let mut w = world(64);
+    let mut fx = particles(320);
+    let mut b = base_tower();
+    let mut status: i32 = 0;
+    if !add_floor(w,b) { status = 4; }
+    while status == 0 && next_frame(&mut a) {
+        if a.reset {
+            release_world(&mut w);
+            w = world(64);
+            b = base_tower();
+            if !add_floor(w,b) { status = 4; break; }
+        }
+        let mut i: i32 = 0;
+        while i < a.steps {
+            if !b.failed && b.level < 24 {
+                b.offset += b.dir*(6.2+(b.level as f64)*0.28)/120.0;
+                if b.offset >= 4.2 { b.dir = -1.0; }
+                if b.offset <= -4.2 { b.dir = 1.0; }
+                if (i == 0 && a.action) || (a.automated && b.offset >= 0.0) { stack_floor(&mut b,w,&mut fx); }
+            }
+            b.scroll = mix(b.scroll,b.top.y,0.065);
+            simulate_particles(fx,1.0/120.0,v(0.0,-7.0,0.0));
+            i += 1;
+        }
+        render_tower(a,b,w,fx);
+        if !display_frame(a) { status = 25; break; }
+        if a.automated && a.frame == 140 && !snapshot(a.screen,b"Spire.bmp\0".as_ptr()) { status = 26; break; }
+    }
+    if a.automated && (b.level != 24 || b.failed) { status = 27; }
+    release_particles(&mut fx);
+    release_world(&mut w);
+    close_application(&mut a);
+    return status;
+}
