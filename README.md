@@ -70,7 +70,7 @@ git submodule update --init compiler
 test "$(uname -m)" = x86_64
 test "$(getconf LONG_BIT)" = 64
 mkdir -p out
-mapfile -t modules < <(tr -d '\r' < engine/sources.txt | sed 's@platform/windows/@platform/linux/@')
+mapfile -t modules < <(tr -d '\r' < engine/sources.txt | sed '/graphics\/dx12\//d; s@platform/windows/@platform/linux/@')
 for name in Aurora Prism Spire; do
   bash compiler/rattle/compiler/backend/windows/build.sh "${modules[@]}" "../RattleSnake-Demos/$name.rt"
   sed -n '7p' out/windows.i | grep -q 'Win64 required'
@@ -92,8 +92,9 @@ llvmpipe. Physical GPU acceleration was verified on Windows.
 3. Save and relaunch Aurora. The host compiles the shader at startup.
    No host rebuild is needed for shader changes.
 
-Aurora asks for programmable graphics and compute. Vulkan currently
-implements both. Prism and Spire accept --vulkan, --gl or --software.
+Aurora asks for programmable graphics and compute. Use --vulkan on Windows
+or Linux, or --dx12 on Windows. Prism and Spire also accept --gl or --software.
+Keep the Vulkan SDK Bin folder on PATH for spirv-cross-c-shared.dll on Windows.
 Add --gpu to reject software drivers, or --aa with OpenGL for four samples.
 See the [GPU guide](https://github.com/SamG-Coder/RattleSnake/blob/main/GPU.md)
 for capabilities and limitations.
